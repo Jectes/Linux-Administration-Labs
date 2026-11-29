@@ -21,7 +21,7 @@ The goal was to recover the laptop screen and make the installed system usable. 
 | Working NVIDIA driver | `620.73.04`, using NVIDIA's MIT/GPL open kernel modules |
 | Secure Boot | Already disabled when checked |
 
-This write-up combines the troubleshooting conversation with the original screen photographs. The commands are arranged into a readable recovery sequence; the earlier unsuccessful attempts are recorded below so they do not have to be repeated. Driver versions and PCI addresses belong to this particular system.
+This write-up combines the troubleshooting conversation with the original screen photographs. Selected terminal output is transcribed as text for readability. The commands are arranged into a readable recovery sequence; the earlier unsuccessful attempts are recorded below so they do not have to be repeated. Driver versions and PCI addresses belong to this particular system.
 
 To follow the recovery, you need access to GRUB, the credentials for a local account with `sudo`, and an internet connection for the package and driver downloads.
 
@@ -44,9 +44,7 @@ Cannot run in framebuffer mode. Please specify busIDs
 for all framebuffer devices
 ```
 
-![Original Xorg framebuffer initialization error](evidence/xorg-framebuffer-error.jpg)
-
-*The X server could not initialize the selected graphics path. The restart limit was a consequence of repeated failures.*
+The X server could not initialize the selected graphics path. The restart limit was a consequence of repeated failures.
 
 ### A running display service still produced no picture
 
@@ -102,10 +100,6 @@ ro module_blacklist=nouveau 3
 6. At the text login prompt, enter the normal Kali username and password. Password characters are not displayed while typing.
 
 Keep a space between `ro`, `module_blacklist=nouveau`, and `3`. `ro` uses the letter **o**. This is an edit to the GRUB kernel line, not a command to enter at a shell prompt.
-
-![Original GRUB edit showing the temporary Nouveau blacklist](evidence/grub-nouveau-blacklist.jpg)
-
-*The photo captures `ro module_blacklist=nouveau` during editing. The completed text-mode recovery suffix also included the trailing `3` shown above.*
 
 `module_blacklist=nouveau` prevents Nouveau from loading for that boot. `3` selects systemd's multi-user target, giving a normal text session with the service manager running. The edit is temporary; repeat it after a reboot while graphics are still being repaired. [Kernel parameters](https://docs.kernel.org/admin-guide/kernel-parameters.html) · [systemd boot options](https://www.freedesktop.org/software/systemd/man/latest/systemd.html).
 
@@ -164,11 +158,18 @@ uname -r
 mokutil --sb-state
 ```
 
-![Original kernel header package configuration](evidence/kernel-headers.jpg)
+The configured header packages included:
 
-![Original running kernel verification](evidence/kernel-version.jpg)
+```text
+linux-headers-7.2.15+kali-common
+linux-headers-7.2.15+kali-amd64
+```
 
-*The configured headers and running kernel matched `7.2.15+kali-amd64`.*
+The running kernel reported by `uname -r` matched those headers:
+
+```text
+7.2.15+kali-amd64
+```
 
 Headers must match the **running** kernel. If the metapackage installed headers for a different kernel, boot that kernel first or install the exact available match:
 
@@ -218,9 +219,7 @@ The selections used during installation were:
 
 *Select MIT/GPL for this Blackwell GPU. Use the arrow keys or Tab to move between choices, then Enter to confirm.*
 
-![Original NVIDIA installation completion message](evidence/nvidia-installation-complete.jpg)
-
-Wait for the installer to report completion before starting the graphical login manager.
+The installer reported completion for version `620.73.04`. Wait for that confirmation before proceeding to driver verification and starting the graphical login manager.
 
 ### 5. Verify the driver and restore the login screen
 
@@ -231,13 +230,12 @@ nvidia-smi
 dkms status
 ```
 
-![Original NVIDIA-SMI driver version](evidence/nvidia-driver-version.jpg)
+The `nvidia-smi` output showed a responding NVIDIA GPU. Selected version fields from that output were:
 
-![Original NVIDIA-SMI responding GPU row](evidence/nvidia-gpu-response.jpg)
-
-*The original output showed driver `620.73.04` and a responding NVIDIA GPU. The utility abbreviates the GPU name in the table.*
-
-![Original DKMS installed status](evidence/dkms-installed.jpg)
+```text
+NVIDIA-SMI 620.73.04
+Driver Version: 620.73.04
+```
 
 The recorded DKMS result was:
 
