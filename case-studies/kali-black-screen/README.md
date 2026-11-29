@@ -1,118 +1,61 @@
-# Kali Linux black-screen recovery
+# Kali Linux Screen Recovery
 
-**Case 001 · Personal Linux system · Incident recorded November 29, 2026**
+**Troubleshooting case study · From a black screen to working graphics**
 
-[Repository home](../../README.md) · [Evidence](evidence/README.md) · [Command reference](../../reference/diagnostic-commands.md)
+[All case studies](../../README.md) · [Problem](#problem) · [Hurdles](#hurdles) · [Solution](#solution) · [Result](#result)
 
-## Outcome
+## Problem
 
-Graphical login output was restored on an AMD/NVIDIA hybrid system without another operating-system reinstall. The NVIDIA management utility responded, the module appeared installed in DKMS for the running kernel, and the graphical greeter became visible. The troubleshooting record reports visible output on both the laptop and an external display.
+A fresh Kali Linux installation booted to a black screen or a blinking cursor instead of a graphical login. The GRUB boot menu was accessible, but the normal desktop and terminal were not. Messages appeared during shutdown, so the machine was still responding even when the display looked stuck.
 
-This closes the **graphical-login recovery milestone**. A successful desktop-session login and a clean, unmodified reboot were not recorded, so full recovery remains pending those checks.
+The goal was to recover the laptop screen and make the installed system usable. The investigation eventually restored graphical output on both the laptop and an external monitor, without reinstalling Kali.
 
-<p align="center">
-  <img src="evidence/graphical-login-restored.jpg" width="760" alt="Cropped original photograph of the restored Kali graphical login form; the identifying field is obscured" />
-</p>
+### System involved
 
-*Figure 1. Graphical login visible after remediation. This is a cropped and redacted original photograph, not a generated screenshot. It demonstrates visible output on one screen, not a completed login or a reboot test.*
-
-## Problem and scope
-
-A fresh Kali installation presented a black screen or blinking cursor instead of a usable graphical login. Boot and shutdown messages were visible during some attempts, which justified investigating the display stack before treating the installation as unrecoverable.
-
-The objective was to recover a visible login on the internal display while preserving access to the installed system. Work stayed within Kali boot options, packages, services, and graphics configuration. No Windows-partition changes were part of this repair.
-
-The investigation used phone photographs and contemporaneous troubleshooting notes rather than a complete machine-readable log archive. [The evidence ledger](evidence/README.md) distinguishes direct photo verification from details retained only in the notes.
-
-## Environment
-
-| Component | Recorded state |
+| Component | Configuration in this case |
 | --- | --- |
-| Operating system | Installed Kali Rolling, dual boot with Windows |
-| Integrated graphics | AMD Granite Ridge Radeon Graphics; PCI address `6a:00.0`; `amdgpu` bound |
-| Discrete graphics | NVIDIA GeForce RTX 5070 Ti Laptop GPU, as identified during troubleshooting; the later `nvidia-smi` photo abbreviates the model name |
-| Desktop environments | GNOME, KDE Plasma, and XFCE were recorded as installed |
-| Display managers | GDM3, SDDM, and LightDM were recorded as installed; LightDM was selected |
-| Kernel used for final driver validation | `7.2.15+kali-amd64` |
-| Matching header packages | `linux-headers-7.2.15+kali-amd64` and associated common headers |
-| NVIDIA driver after remediation | `620.73.04`; MIT/GPL open kernel module option selected in the installation workflow |
-| Secure Boot | Reported disabled when checked; signed-module operation was not tested |
+| Operating system | Kali Rolling, installed alongside Windows |
+| Graphics | AMD Granite Ridge integrated Radeon graphics + NVIDIA GeForce RTX 5070 Ti Laptop GPU |
+| Desktop and login manager | XFCE and LightDM; GNOME/KDE and their login managers were also installed |
+| Kernel at the successful driver installation | `7.2.15+kali-amd64` |
+| Working NVIDIA driver | `620.73.04`, using NVIDIA's MIT/GPL open kernel modules |
+| Secure Boot | Already disabled when checked |
 
-The earlier kernel and package-candidate versions in the notes are historical observations, not recommended versions for another installation. The final kernel string was checked against the original `uname -r` photograph.
+This write-up combines the troubleshooting conversation with the original screen photographs. The commands are arranged into a readable recovery sequence; the earlier unsuccessful attempts are recorded below so they do not have to be repeated. Driver versions and PCI addresses belong to this particular system.
 
-## What the evidence supports
+To follow the recovery, you need access to GRUB, the credentials for a local account with `sudo`, and an internet connection for the package and driver downloads.
 
-**Best-supported explanation:** the failure lay in the graphics and display initialization path. Excluding Nouveau temporarily enabled a usable text session. An AMD-only Xorg configuration allowed the display services to run, but did not restore visible output. After the system upgrade, removal of that temporary override, and installation of a supported NVIDIA driver using open kernel modules, graphical login output became visible.
+## Hurdles
 
-**Not established:** a particular Nouveau bug, the laptop's physical MUX setting, a hardware failure, or the three desktop environments as the root cause. Several changes preceded the successful result, so the case does not attribute the entire repair to one isolated change.
+### Getting a shell was only the first step
 
-## Investigation
+Initial attempts with `nomodeset` and text-target boot options did not give us a usable normal login. A temporary GRUB suffix of `ro nomodeset init=/bin/bash` eventually reached an emergency Bash shell. Its root filesystem was read-only, so `mount -o remount,rw /` was used when changes were needed.
 
-### 1. Recover a usable shell
+That shell bypassed normal systemd startup. Service-control errors, missing D-Bus, and awkward configuration dialogs made it a poor place to finish the repair. The useful turning point was **temporarily blacklisting Nouveau and booting into a normal text login**. The exact steps appear in Solution 1.
 
-Temporary GRUB edits tested graphics and startup options. `nomodeset` and attempts to use a text target did not initially produce a usable normal login. A later boot using the following suffix reached an emergency Bash shell:
+### Selecting a desktop did not fix the display
 
-```text
-ro nomodeset init=/bin/bash
-```
+Three desktop environments and three login managers were present. Package checks did not report a partial installation. LightDM was selected, and XFCE was selected as the session, but the screen stayed black. Having all three installed was an early suspicion, not a demonstrated cause.
 
-This shell bypassed the normal systemd startup sequence. D-Bus and service-control errors in that environment did not, by themselves, establish damage to the installation. The root filesystem was remounted read-write when configuration changes were needed:
-
-```bash
-mount -o remount,rw /
-```
-
-This was a recovery step on the affected system, not a normal startup configuration. GRUB edits applied for that boot were kept separate from persistent configuration changes. The [kernel parameter reference](https://docs.kernel.org/admin-guide/kernel-parameters.html) explains the roles of `nomodeset`, `init=`, and module blacklisting; they affect different parts of startup.
-
-### 2. Check packages and the display manager
-
-The initial checks were:
-
-```bash
-dpkg --audit
-dpkg -l 'kali-desktop*'
-dpkg -l lightdm gdm3 sddm
-```
-
-The audit returned no output in the captured checks. That meant it did not report a partially installed package state; it did not certify the entire system as healthy. The record showed multiple desktop environments and display managers, so LightDM was selected and its service link was checked.
-
-Selecting a login manager did not restore visible graphics. Later, XFCE was found already selected through the session alternative, and it was explicitly selected in manual mode. That weakened the idea that choosing a desktop session alone would repair the display.
-
-Kali documents some conflicts when KDE is installed with other desktops. However, the mere presence of multiple desktop packages did not establish the cause of this incident. A desktop session, a login manager, and a GPU kernel driver serve different roles. See [Kali's desktop documentation](https://www.kali.org/docs/general-use/switching-desktop-environments/).
-
-### 3. Reach a normal text login and trace the X server failure
-
-Nouveau initialization appeared near the end of visible boot output. The last visible message was a clue, not proof that the named component blocked boot. Testing a temporary module blacklist helped recover a normal terminal. The later working recovery suffix was:
-
-```text
-ro module_blacklist=nouveau 3
-```
-
-The trailing `3` is systemd's shortcut for the multi-user target. Unlike `init=/bin/bash`, this starts the normal service manager while omitting the graphical target. See the [systemd boot-option documentation](https://www.freedesktop.org/software/systemd/man/latest/systemd.html).
-
-From the normal session, LightDM status and its logs showed failed starts. The useful distinction was between the visible service symptom and the originating error:
-
-| Observation | Interpretation |
-| --- | --- |
-| LightDM was enabled | It was configured for startup; this did not prove that it could start successfully |
-| Exit status `1/FAILURE` | Startup failed; the logs were needed to determine why |
-| `start-limit-hit` | systemd stopped retrying after repeated failures |
-| Xorg reported a framebuffer/BusID error | The display server could not initialize its selected graphics path |
-
-The Xorg excerpt included:
+LightDM then reported `1/FAILURE` and `start-limit-hit`. Its X server log contained the more useful error:
 
 ```text
 Cannot run in framebuffer mode. Please specify busIDs
 for all framebuffer devices
 ```
 
-This shifted the investigation toward GPU selection and display initialization. `reset-failed` was useful after a configuration change because it cleared the failed state and restart counter; it was not a fix for the underlying Xorg problem. [systemctl reference](https://www.freedesktop.org/software/systemd/man/latest/systemctl.html).
+![Original Xorg framebuffer initialization error](evidence/xorg-framebuffer-error.jpg)
 
-### 4. Test an explicit AMD configuration
+*The X server could not initialize the selected graphics path. The restart limit was a consequence of repeated failures.*
 
-`lspci -nnk` showed `amdgpu` bound to the AMD device. DRM nodes also existed. Those observations confirmed enumeration and driver binding, but not a working display output.
+### A running display service still produced no picture
 
-A temporary `/etc/X11/xorg.conf` selected the modesetting driver and the AMD PCI device:
+`lspci -nnk` showed the AMD GPU using `amdgpu`. A temporary Xorg configuration explicitly selected that GPU. Xorg and LightDM then ran, but the screen was still blank. The AMD eDP connector reported `disconnected`, and its modes file was empty.
+
+<details>
+<summary>Earlier AMD-only test and its diagnostic commands</summary>
+
+This was an unsuccessful intermediate test, not a prerequisite for the NVIDIA repair. The temporary `/etc/X11/xorg.conf` contained:
 
 ```text
 Section "Device"
@@ -122,82 +65,211 @@ Section "Device"
 EndSection
 ```
 
-The `6a` bus number from PCI output is hexadecimal; `106` is its decimal equivalent. This address belonged to this system and must not be copied as a generic AMD configuration.
+The AMD PCI address was `6a:00.0`; hexadecimal `6a` becomes decimal `106` in that Xorg BusID. Another machine can have a different address.
 
-After resetting the failed state and restarting LightDM, Xorg and LightDM were reported running. The graphical screen was still not visible. This was an important partial result: the service-level failure had changed, but the user-visible problem remained.
+```bash
+sudo systemctl reset-failed lightdm
+sudo systemctl restart lightdm
+ls /dev/dri
+cat /sys/class/drm/card0-eDP-1/status
+cat /sys/class/drm/card0-eDP-1/modes
+```
 
-The AMD eDP connector reported `disconnected`, and its modes file had no displayed entries. A later check of the AMD connector set was recorded as returning disconnected states. That supported investigating display routing, but it did not prove that the firmware MUX was set to a particular mode. Connector state is a driver-reported observation. [Linux DRM documentation](https://docs.kernel.org/gpu/drm-kms.html).
+The connector name was specific to this machine. The later checks also reported the AMD connector set as disconnected. This justified investigating the other GPU and display routing; it did not establish a particular firmware MUX setting.
 
-### 5. Update the system and reassess driver support
+</details>
 
-A system upgrade installed a newer kernel. The temporary AMD-only configuration was preserved by renaming it to `/etc/X11/xorg.conf.bak`, allowing later graphics initialization without that explicit device override.
+### The available driver did not match the hardware
 
-Normal boot after the upgrade still did not show the expected login. The text recovery method was used again. Build tools, DKMS, and kernel headers were installed. The recorded header packages and `uname -r` output matched `7.2.15+kali-amd64`.
+At the time of the repair, the APT candidate checked was `550.163.01-6`, and the searched open-module package was unavailable. That candidate did not support this Blackwell GPU. The recovery therefore used a compatible driver downloaded from NVIDIA.
 
-The notes recorded an APT candidate of `550.163.01-6` and no suitable open-module package under the names searched in that repository state. This does not describe every Kali mirror, branch, or future package state.
+**NVIDIA's open kernel modules and Nouveau are different drivers.** Blackwell requires NVIDIA's open module flavor. The installer choice that mattered here was **MIT/GPL**, not NVIDIA Proprietary. [NVIDIA module documentation](https://download.nvidia.com/XFree86/Linux-x86_64/620.73.04/README/kernel_open.html).
 
-Driver selection was checked against the actual GPU generation. NVIDIA's 620.73.04 documentation lists the RTX 5070 Ti Laptop GPU, and its open-module documentation states that Blackwell requires the open kernel module flavor. NVIDIA's MIT/GPL modules and Nouveau are separate drivers. [Supported products](https://download.nvidia.com/XFree86/Linux-x86_64/620.73.04/README/supportedchips.html) · [Open kernel modules](https://download.nvidia.com/XFree86/Linux-x86_64/620.73.04/README/kernel_open.html).
+## Solution
 
-### 6. Install and verify the NVIDIA driver
+### 1. Reach a normal terminal from GRUB
 
-With LightDM stopped, the official NVIDIA 620.73.04 installer was run. The recorded selections were:
+1. Restart and stop at the **GRUB boot menu**.
+2. Highlight the Kali boot entry and press **E** to edit it.
+3. Find the line beginning with **`linux`**. Keep its kernel path and `root=…` value.
+4. At the end of that line, replace `quiet splash` and earlier experimental options such as `nomodeset` or `init=/bin/bash` so the recovery suffix is:
 
-- MIT/GPL open kernel modules.
-- DKMS registration.
-- Optional 32-bit compatibility libraries.
-- Rebuild the initramfs when prompted.
-- Decline `nvidia-xconfig`, avoiding another forced graphics configuration during the test.
+```text
+ro module_blacklist=nouveau 3
+```
 
-The installer completed. Two separate checks followed:
+5. Press **Ctrl + X** to boot the edited entry.
+6. At the text login prompt, enter the normal Kali username and password. Password characters are not displayed while typing.
+
+Keep a space between `ro`, `module_blacklist=nouveau`, and `3`. `ro` uses the letter **o**. This is an edit to the GRUB kernel line, not a command to enter at a shell prompt.
+
+![Original GRUB edit showing the temporary Nouveau blacklist](evidence/grub-nouveau-blacklist.jpg)
+
+*The photo captures `ro module_blacklist=nouveau` during editing. The completed text-mode recovery suffix also included the trailing `3` shown above.*
+
+`module_blacklist=nouveau` prevents Nouveau from loading for that boot. `3` selects systemd's multi-user target, giving a normal text session with the service manager running. The edit is temporary; repeat it after a reboot while graphics are still being repaired. [Kernel parameters](https://docs.kernel.org/admin-guide/kernel-parameters.html) · [systemd boot options](https://www.freedesktop.org/software/systemd/man/latest/systemd.html).
+
+**Checkpoint:** a normal user login and shell prompt. Continue from that session, rather than the earlier emergency Bash shell.
+
+### 2. Identify the graphics hardware and read the failure
+
+Run these commands separately:
+
+```bash
+lspci -nnk
+sudo dpkg --audit
+dpkg -l 'kali-desktop*'
+dpkg -l lightdm gdm3 sddm
+sudo systemctl status lightdm --no-pager
+sudo cat /var/log/lightdm/x-0.log
+```
+
+The PCI output identified the AMD/NVIDIA hardware and showed `amdgpu` bound to the AMD device. `dpkg --audit` returned no output, while LightDM and Xorg exposed the display failure described above. These checks moved the investigation from “Kali will not boot” to the graphics initialization path.
+
+In a text-mode boot with the trailing `3`, LightDM may correctly show `inactive`. The failure and Xorg error in this case came from graphical startup attempts. Check the log's timestamp; it may describe an earlier boot, or may not exist if Xorg has not started yet.
+
+LightDM was the selected login manager in this case. If another manager is in use, its service name and log paths will differ; check that before following the LightDM commands.
+
+### 3. Upgrade and prepare matching kernel headers
+
+Update the package lists, complete the system upgrade, and check package state:
+
+```bash
+sudo apt update
+sudo apt full-upgrade
+sudo dpkg --audit
+```
+
+Let the package operations finish. The upgrade installed a newer kernel, but normal boot still did not restore the screen by itself.
+
+Because the AMD-only Xorg file had been created during this investigation, it was backed up before continuing:
+
+```bash
+sudo mv -i /etc/X11/xorg.conf /etc/X11/xorg.conf.bak
+```
+
+**Only do that if this is the temporary override you created.** Skip it if you did not create an AMD-only configuration. The `-i` flag asks before replacing an existing backup.
+
+Reboot into the newly installed kernel:
+
+```bash
+sudo reboot
+```
+
+Apply the GRUB edit from Step 1 again to get a normal terminal. Then install the build tools and headers:
+
+```bash
+sudo apt install build-essential dkms linux-headers-amd64 mokutil
+uname -r
+mokutil --sb-state
+```
+
+![Original kernel header package configuration](evidence/kernel-headers.jpg)
+
+![Original running kernel verification](evidence/kernel-version.jpg)
+
+*The configured headers and running kernel matched `7.2.15+kali-amd64`.*
+
+Headers must match the **running** kernel. If the metapackage installed headers for a different kernel, boot that kernel first or install the exact available match:
+
+```bash
+sudo apt install "linux-headers-$(uname -r)"
+```
+
+If that package is no longer available in the rolling repository, use a repository-supported kernel with its matching headers. Secure Boot was already disabled on this system; a system enforcing module signatures needs the signing/enrollment procedure described in [NVIDIA's installation guide](https://download.nvidia.com/XFree86/Linux-x86_64/620.73.04/README/installdriver.html).
+
+### 4. Choose a driver that supports the GPU
+
+Check the current repository candidates before choosing an installation method:
+
+```bash
+apt-cache policy nvidia-driver
+apt-cache policy nvidia-open-kernel-dkms
+```
+
+Use a compatible distribution package when available; follow [Kali's NVIDIA driver guide](https://www.kali.org/docs/general-use/install-nvidia-drivers-on-kali-linux/) for that route. If an NVIDIA driver is already package-managed, follow its documented upgrade or removal process before switching to a `.run` installation.
+
+The commands below reproduce the **manual installation used in this case**. Version `620.73.04` was tested with this GPU and kernel; it is not a version to apply blindly to different hardware or a later kernel. Its [supported GPU list](https://download.nvidia.com/XFree86/Linux-x86_64/620.73.04/README/supportedchips.html) includes the RTX 5070 Ti Laptop GPU.
+
+From the normal terminal, download the installer:
+
+```bash
+wget https://download.nvidia.com/XFree86/Linux-x86_64/620.73.04/NVIDIA-Linux-x86_64-620.73.04.run
+```
+
+Stop LightDM and run the downloaded file from the same directory:
+
+```bash
+sudo systemctl stop lightdm
+sudo sh NVIDIA-Linux-x86_64-620.73.04.run
+```
+
+The selections used during installation were:
+
+| Installer prompt | Selection in this repair |
+| --- | --- |
+| Kernel module type | **MIT/GPL** open kernel modules |
+| Register with DKMS | **Yes** |
+| 32-bit compatibility libraries | **Yes**, optional for this display repair |
+| Rebuild initramfs | **Yes**, when prompted |
+| Run `nvidia-xconfig` | **No**, avoiding another forced Xorg configuration |
+
+![Original NVIDIA installer module selection screen](evidence/nvidia-module-selection.jpg)
+
+*Select MIT/GPL for this Blackwell GPU. Use the arrow keys or Tab to move between choices, then Enter to confirm.*
+
+![Original NVIDIA installation completion message](evidence/nvidia-installation-complete.jpg)
+
+Wait for the installer to report completion before starting the graphical login manager.
+
+### 5. Verify the driver and restore the login screen
+
+Check the driver and its DKMS registration:
 
 ```bash
 nvidia-smi
 dkms status
 ```
 
-The original photographs showed driver version `620.73.04`, a responding NVIDIA GPU, and the module installed for `7.2.15+kali-amd64`. `nvidia-smi` establishes that the management stack can communicate with the GPU. It does not independently validate an EGL application, a desktop session, or a later reboot. [NVIDIA-SMI reference](https://docs.nvidia.com/deploy/nvidia-smi/).
+![Original NVIDIA-SMI driver version](evidence/nvidia-driver-version.jpg)
 
-Starting LightDM then produced visible graphical login output. The user reported that it appeared on both displays. The public image above preserves a screen-only view of the resulting greeter.
+![Original NVIDIA-SMI responding GPU row](evidence/nvidia-gpu-response.jpg)
 
-The manual installer was a fallback in this case. Both distribution integration and future maintenance matter: prefer a compatible distribution-managed driver where available, and verify each kernel update. DKMS registration permits rebuild attempts; it does not guarantee that an existing driver supports a future kernel API. [Kali driver guidance](https://www.kali.org/docs/general-use/install-nvidia-drivers-on-kali-linux/) · [NVIDIA installation guidance](https://download.nvidia.com/XFree86/Linux-x86_64/620.73.04/README/installdriver.html).
+*The original output showed driver `620.73.04` and a responding NVIDIA GPU. The utility abbreviates the GPU name in the table.*
 
-## Validation and outstanding work
+![Original DKMS installed status](evidence/dkms-installed.jpg)
 
-| Check | Recorded result |
-| --- | --- |
-| Recover a normal user terminal | Confirmed during the investigation |
-| Identify AMD driver binding | Confirmed in the PCI output |
-| Match running kernel and installed headers | Confirmed in the original header/`uname` photograph |
-| Communicate with the NVIDIA GPU | Confirmed by the `nvidia-smi` photograph |
-| Install the module in DKMS for the tested kernel | Confirmed by the DKMS photograph |
-| Display a graphical login | Confirmed by the retained photograph; both displays reported visible in the session |
-| Log into an XFCE desktop session | Not recorded |
-| Reboot normally without temporary GRUB edits | Not recorded |
-| Operate with only the laptop display connected | Not recorded |
-| Suspend/resume and reconnect external display | Not recorded |
-| Resolve Cirrus CS35L41 audio firmware messages | Not recorded |
-| Resolve the libglvnd/EGL installer warning | Not recorded |
+The recorded DKMS result was:
 
-ACPI warnings, audio firmware messages, and the EGL warning were observed, but none was established as the original black-screen cause. The remaining checks should be added to this case when actually performed, with fresh evidence.
+```text
+nvidia/620.73.04, 7.2.15+kali-amd64, x86_64: installed
+```
 
-## Recovery and maintenance notes
+**Checkpoint:** `nvidia-smi` responds and DKMS lists the driver as installed for the running kernel. Then start the login manager:
 
-The AMD-only configuration was backed up rather than discarded. The earlier kernel was retained during the repair. Both provide context for recovery, but neither is a promise that every future boot will succeed.
+```bash
+sudo systemctl start lightdm
+```
 
-If a later update breaks graphics, collect the running kernel, module state, and current service logs before making another change. Verify whether the system is still using a temporary boot argument. Do not mix a manual NVIDIA installation and distribution NVIDIA packages without following their documented migration or removal procedure. Preserve a known-working boot path before that migration.
+If a previous failure still leaves LightDM blocked by `start-limit-hit`, clear that state and try starting it again:
 
-The recovery suffix and the AMD BusID in this document are historical, system-specific details. The case is an incident record, not an installation script to execute from top to bottom.
+```bash
+sudo systemctl reset-failed lightdm
+sudo systemctl start lightdm
+```
 
-## Lessons learned
+Clearing the restart limit alone does not repair a driver or Xorg error. If startup still fails, return to the service status and Xorg log from Step 2.
 
-1. **A black screen does not establish that the whole system failed to boot.** A working terminal changed what could be investigated.
-2. **Package presence, driver binding, running services, and visible output are different milestones.** Each needed its own check.
-3. **Log order does not establish causality.** The last visible boot line and repeated ACPI warnings were insufficient to name the cause.
-4. **A partial repair is still useful evidence.** Getting Xorg to start narrowed the investigation even though the screen remained dark.
-5. **Record the limits of the result.** A visible greeter is meaningful, but reboot persistence and a usable desktop still need validation.
+## Result
 
-## Related practice
+The graphical login appeared on the laptop and the external monitor. Kali was subsequently reported operational. The original objective was to recover the laptop screen; the external display also became usable.
 
-Start with [GPU and DRM diagnostics](../../labs/07-gpu-and-drm/README.md), [Xorg log analysis](../../labs/06-xorg-logs/README.md), and [kernel/DKMS verification](../../labs/08-kernels-and-dkms/README.md). The [full nine-lab index](../../README.md#practice-labs) covers the remaining topics.
+![Kali graphical login restored, cropped directly from the original photograph](evidence/graphical-login-restored.jpg)
 
-*This case was developed through AI-assisted troubleshooting and documentation. The technical conclusions were revised against the retained evidence and official documentation; the original defect was not isolated to a single bug.*
+*Original photograph cropped to the screen. The login form is unobscured; the laptop and room are outside the crop.*
+
+The working sequence was **GRUB recovery → normal terminal → system/kernel preparation → compatible NVIDIA open modules → driver verification → LightDM**. The repair narrowed the issue to graphics initialization, but did not isolate a single Nouveau defect or prove that installing several desktops caused the black screen.
+
+A normal reboot without the temporary GRUB edit was not captured in the record. After saving work, that is the next check for someone repeating the repair, followed by a desktop login and a test with the external monitor disconnected. ACPI messages, Cirrus CS35L41 audio firmware errors, and an EGL warning appeared during troubleshooting but were not established as the display failure's cause.
+
+Because this repair used NVIDIA's manual installer, future kernel updates need another `nvidia-smi` and `dkms status` check. DKMS can rebuild the module, but a new kernel can also require a newer compatible driver. Keep the working kernel available until its replacement has been tested. [NVIDIA installation and DKMS guidance](https://download.nvidia.com/XFree86/Linux-x86_64/620.73.04/README/installdriver.html).
