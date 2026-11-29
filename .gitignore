@@ -1,0 +1,11 @@
+# Private working material belongs outside the published evidence set.
+private/
+originals/
+raw-evidence/
+.env
+.env.*
+*.log
+*.bak
+*.swp
+__pycache__/
+.DS_Store
