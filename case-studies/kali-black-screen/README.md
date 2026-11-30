@@ -2,9 +2,9 @@
 
 **Troubleshooting case study · Recovering access after a black screen**
 
-[All case studies](../../README.md) · [Problem](#problem) · [Environment](#environment) · [Investigation](#investigation) · [Troubleshooting](#troubleshooting) · [Solution](#solution-used-during-the-session) · [Verification](#verification-and-current-status) · [Lessons learned](#lessons-learned)
+[All case studies](../../README.md) · [Problem](#problem) · [Environment](#environment) · [Investigation](#investigation) · [Troubleshooting](#troubleshooting) · [Solution](#solution) · [Verification](#verification-and-current-status) · [Lessons learned](#lessons-learned)
 
-**Current status:** The graphical login returned on both screens during troubleshooting. The black screen returned after a later reboot, so reliable startup is still unresolved.
+**Current status:** Normal graphical boot is restored. After saving `module_blacklist=nouveau` in GRUB's configuration and running `sudo update-grub`, I can start Kali normally without editing the boot entry or going through a recovery terminal each time.
 
 ## Problem
 
@@ -95,9 +95,9 @@ The APT candidate I checked at the time was `550.163.01-6`, and the open-module 
 
 I also had to distinguish **Nouveau** from **NVIDIA's open kernel modules**. Both relate to NVIDIA graphics, but they are separate drivers. Blackwell requires NVIDIA's open module flavor, which appeared as **MIT/GPL** in the installer. [NVIDIA module documentation](https://download.nvidia.com/XFree86/Linux-x86_64/620.73.04/README/kernel_open.html).
 
-## Solution used during the session
+## Solution
 
-This is the procedure that got me back into Kali during troubleshooting. I am keeping it as my working solution for now, with the later reboot issue recorded under Verification.
+The first five steps got me back into Kali during troubleshooting. A later reboot brought the black screen back, so I saved the Nouveau blacklist in GRUB's configuration. Step 6 records that final change and the normal boot that followed.
 
 ### 1. Reach a normal terminal from GRUB
 
@@ -274,13 +274,54 @@ sudo systemctl start lightdm
 
 Clearing the restart limit alone does not repair a driver or Xorg error. If startup still fails, return to the service status and Xorg log from Step 2.
 
+### 6. Save the Nouveau blacklist for normal boots
+
+Getting the desktop back worked during the session, but the black screen returned after a reboot. The GRUB edit made with **E** had only applied to that boot. I needed the Nouveau blacklist in the saved startup configuration so I would not have to repeat the recovery steps.
+
+I added `module_blacklist=nouveau` to `GRUB_CMDLINE_LINUX_DEFAULT` in `/etc/default/grub`. The settings used for this change were:
+
+```text
+GRUB_CMDLINE_LINUX_DEFAULT="quiet module_blacklist=nouveau"
+GRUB_CMDLINE_LINUX=""
+```
+
+Keep any other boot options your system needs when adding the blacklist. The temporary `3` and earlier `nomodeset` option were left out. The `3` selects a text-mode target; leaving it out allowed normal graphical startup. [GRUB configuration](https://www.gnu.org/software/grub/manual/grub/html_node/Simple-configuration.html) · [systemd boot options](https://www.freedesktop.org/software/systemd/man/latest/systemd.html).
+
+After saving the file, I regenerated the boot configuration:
+
+```bash
+sudo update-grub
+```
+
+The command found kernels `7.2.15+kali-amd64` and `7.1.5+kali-amd64`, detected Windows Boot Manager, and finished with `done`. This step writes the generated entries to `/boot/grub/grub.cfg`. [Debian update-grub documentation](https://manpages.debian.org/unstable/grub2-common/update-grub.8.en.html).
+
+I checked that the blacklist was present in those entries. My first check without `sudo` returned `Permission denied`, so I repeated it with:
+
+```bash
+sudo grep module_blacklist /boot/grub/grub.cfg
+```
+
+The output showed the blacklist in entries for both installed kernels. Their startup options included:
+
+```text
+ro quiet module_blacklist=nouveau splash
+```
+
+That confirmed the option was saved in the generated boot entries. I then checked normal startup. To repeat that check after saving your work:
+
+```bash
+sudo reboot
+```
+
+**Result:** Kali booted normally into the graphical system. I no longer needed to press **E**, change the boot entry by hand, or go through a recovery terminal. GRUB still handles startup; the saved setting removes the repeated manual intervention.
+
 ## Verification and current status
 
 After the driver checks, starting LightDM brought the graphical login back on the laptop and the external monitor. I was able to use Kali during that session without reinstalling it.
 
 ![Kali graphical login during the recovered session](evidence/graphical-login-restored.jpg)
 
-*The login screen during the recovered session. This photograph records that result; the later reboot outcome is noted below.*
+*The login screen during the initial recovered session. The later normal-boot result is recorded separately below.*
 
 | Check | What I observed |
 | --- | --- |
@@ -288,11 +329,13 @@ After the driver checks, starting LightDM brought the graphical login back on th
 | `nvidia-smi` | The NVIDIA GPU responded and reported driver `620.73.04`. |
 | `dkms status` | The driver was installed for kernel `7.2.15+kali-amd64`. |
 | Graphical session | The login screen returned and both displays worked during troubleshooting. |
-| Later reboot | The screen went black again. Reliable startup remains unresolved. |
+| Reboot before saving the blacklist | The screen went black again. This led to the persistent GRUB change in Step 6. |
+| Generated GRUB configuration | `module_blacklist=nouveau` appeared in the generated entries for the installed kernels. |
+| Normal boot after saving the blacklist | Kali started normally into the graphical system without manual boot-entry edits or a recovery terminal. |
 
-For now, I am keeping the procedure that got me back into Kali as my working solution. The later black screen is part of the same case, and I have not confirmed a permanent repair.
+Saving the Nouveau blacklist and regenerating GRUB completed the recovery for my current setup. I confirmed that Kali now boots normally into the graphical system. I no longer need to press E, change startup options by hand, or use a recovery terminal each time.
 
-The useful sequence was: edit the Kali entry in GRUB, reach a normal terminal, prepare the kernel and headers, install the compatible NVIDIA open modules, verify the driver, and start LightDM. This narrowed the investigation to graphics startup. It did not isolate a single Nouveau defect or prove that having several desktops installed caused the issue.
+The full sequence was: recover a normal terminal through GRUB, prepare the kernel and headers, install the compatible NVIDIA open modules, verify the driver, restore LightDM, and save the Nouveau blacklist for normal boots. The final change resolved the repeated manual recovery on this system. The investigation did not isolate a specific Nouveau defect or prove that having several desktops installed caused the black screen.
 
 ACPI messages, Cirrus CS35L41 audio firmware errors, and an EGL warning also appeared. I did not establish that any of them caused the black screen.
 
@@ -302,6 +345,7 @@ ACPI messages, Cirrus CS35L41 audio firmware errors, and an EGL warning also app
 - **The shortcut needs context.** I pressed **E** after selecting Kali in the GRUB menu. That opened the boot-entry editor, and the changes applied to that boot.
 - **A service running is only part of the check.** LightDM and Xorg could run while the display stayed blank. I had to check what appeared on the actual screens.
 - **Driver names and versions matter.** Nouveau and NVIDIA's open kernel modules are different. I also needed matching kernel headers and a driver that supported this GPU.
-- **A recovered session needs a reboot check.** Getting the desktop back was progress. The later reboot showed that the startup issue was still open.
+- **A recovered session needs a reboot check.** The first successful desktop session did not survive normal startup. Saving the Nouveau blacklist in `/etc/default/grub` and running `sudo update-grub` made the needed setting persist.
+- **Keep normal startup graphical.** The temporary `3` option was useful for recovery. I left it out of the saved settings so Kali could start its graphical session normally.
 
 Because I used NVIDIA's manual installer, a future kernel change will need another compatibility check. DKMS can rebuild modules, but it does not guarantee support for every new kernel. The relevant checks remain `nvidia-smi` and `dkms status`. [NVIDIA installation and DKMS guidance](https://download.nvidia.com/XFree86/Linux-x86_64/620.73.04/README/installdriver.html).
