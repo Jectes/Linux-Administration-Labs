@@ -2,7 +2,7 @@
 
 # Linux Case Studies
 
-**Real incidents · Troubleshooting hurdles · Working solutions**
+**Real problems · Troubleshooting notes · Results and lessons**
 
 ![Linux](https://img.shields.io/badge/Linux-Case_Studies-FCC624?style=for-the-badge&logo=linux&logoColor=black)
 
@@ -10,15 +10,17 @@
 
 </div>
 
-A record of Linux problems I encounter and resolve. Each case documents the symptoms, troubleshooting hurdles, commands, and outcome. New cases will be added as real incidents occur.
+These are Linux problems I run into while setting up and using my own systems. Each case records what went wrong, what I checked, what I tried, and what happened. I include the unsuccessful attempts and anything still unresolved so the steps make sense to someone working through a similar problem.
 
 ## Case studies
 
-| Case | Problem and outcome |
+| Case | Problem and current outcome |
 | --- | --- |
-| [Kali Linux Screen Recovery](case-studies/kali-black-screen/README.md) | Recovered a Kali installation that booted to a black screen on an AMD/NVIDIA system. The graphical system is now operational on the laptop and external monitor. |
+| [Kali Linux Screen Recovery](case-studies/kali-black-screen/README.md) | Recovered terminal access and a graphical session on an AMD/NVIDIA laptop. Both displays worked during troubleshooting; the black screen returned after a later reboot. The recovery procedure remains documented as the working solution for now. |
 
-The first investigation followed GRUB edits with **E**, a temporary Nouveau blacklist to recover terminal access, LightDM and Xorg diagnosis, and installation of a compatible NVIDIA driver with open kernel modules and DKMS. The full case includes the unsuccessful attempts and final repair without reinstalling Kali.
+The first case covers editing the Kali boot entry with **E** from the GRUB menu, temporarily blocking Nouveau to reach a normal text login, checking LightDM and Xorg, and installing compatible NVIDIA open kernel modules with DKMS.
+
+Each write-up follows the same structure: **problem, environment, investigation, troubleshooting, solution, verification, and lessons learned**. I will add cases as I encounter new problems and update existing ones when I have another confirmed result.
 
 **Topics:** GRUB, terminal recovery, package management, systemd, Xorg, hybrid graphics, NVIDIA drivers, kernel headers, and DKMS.
 
