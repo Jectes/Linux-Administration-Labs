@@ -1,8 +1,8 @@
-# Kali Linux Screen Recovery
+# Case Study 1: Kali Linux Screen Recovery
 
 **Troubleshooting case study · Recovering access after a black screen**
 
-[All case studies](../../README.md) · [Problem](#problem) · [Environment](#environment) · [Investigation](#investigation) · [Troubleshooting](#troubleshooting) · [Solution](#solution) · [Verification](#verification-and-current-status) · [Lessons learned](#lessons-learned)
+[All case studies](../../README.md) · [Case Study 2](../kali-read-only-root/README.md) · [Problem](#problem) · [Environment](#environment) · [Investigation](#investigation) · [Troubleshooting](#troubleshooting) · [Solution](#solution) · [Verification](#verification-and-current-status) · [Lessons learned](#lessons-learned)
 
 **Current status:** Normal graphical boot is restored. After saving `module_blacklist=nouveau` in GRUB's configuration and running `sudo update-grub`, I can start Kali normally without editing the boot entry or going through a recovery terminal each time.
 
